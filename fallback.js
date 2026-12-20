@@ -51,7 +51,7 @@ function FlatViewer(el, c) {
   const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; if (pts.size === 1) last = [...pts.values()][0]; };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   el.addEventListener('wheel', e => { e.preventDefault(); hfov *= e.deltaY > 0 ? 1.1 : 0.9; draw(); }, { passive: false });
-  const ro = new ResizeObserver(draw); ro.observe(el);
+  const ro = window.ResizeObserver ? new ResizeObserver(draw) : { observe() { addEventListener('resize', draw); }, disconnect() { removeEventListener('resize', draw); } }; ro.observe(el);
   img.onload = () => { draw(); emit('load'); };
   img.onerror = () => emit('error', 'Image failed to load');
   img.src = c.panorama;

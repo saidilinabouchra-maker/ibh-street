@@ -5,14 +5,17 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Street walk virtual tour</title>
 <meta name="claude:search" content="An immersive street-level virtual tour built from real photos and on-site videos of a street beside a tower under construction. Drag to look around, zoom, and walk between real viewpoints with ground arrows, like a street view walkthrough. Dark fullscreen viewer with a route strip at the bottom.">
-<link rel="stylesheet" href="lib/pannellum.css">
+<link rel="stylesheet" href="lib/pannellum.css?v=3">
 <style>
 :root{color-scheme:dark;--acc:#ffd23f}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:#0c0d0f;color:#fff;font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
-#stage{position:fixed;inset:0;overflow:hidden;background:#0c0d0f}
-.layer{position:absolute;inset:0;transition:transform .75s cubic-bezier(.3,.1,.2,1),opacity .75s ease}
+#stage{position:fixed;top:0;left:0;right:0;bottom:0;overflow:hidden;background:#0c0d0f}
+.layer{position:absolute;top:0;left:0;right:0;bottom:0;width:100%;height:100%;transition:transform .75s cubic-bezier(.3,.1,.2,1),opacity .75s ease}
 .layer.pre{opacity:0}
+#first{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;transition:opacity .5s}
+#first.hide{opacity:0;pointer-events:none}
+#diag{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 60px);z-index:20;background:#b3261e;color:#fff;padding:10px 12px;border-radius:10px;font-size:13px;display:none;word-break:break-word;-webkit-user-select:text;user-select:text}
 .pnlm-container{background:#0c0d0f!important}
 .pnlm-load-box,.pnlm-about-msg{display:none!important}
 #top{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 12px) 14px 30px;display:flex;gap:10px;align-items:center;background:linear-gradient(#000a,#0000);pointer-events:none;z-index:5}
@@ -46,7 +49,7 @@ button svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2;stroke-li
 #err button{width:auto;padding:0 18px;margin:12px auto 0;background:var(--acc);color:#111;border:0;font-weight:600}
 #hint{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);background:#000b;padding:12px 18px;border-radius:12px;font-size:15px;text-align:center;z-index:7;transition:opacity .6s;pointer-events:none;max-width:86vw}
 #hint.hide{opacity:0}
-#info{position:fixed;inset:auto 12px calc(env(safe-area-inset-bottom) + 80px) 12px;max-width:420px;margin-left:auto;background:#0d0f12f0;border:1px solid #fff2;border-radius:14px;padding:14px 16px;z-index:8;font-size:14px;display:none}
+#info{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 80px);max-width:420px;margin-left:auto;background:#0d0f12f0;border:1px solid #fff2;border-radius:14px;padding:14px 16px;z-index:8;font-size:14px;display:none}
 #info.show{display:block}
 #info p{margin:0 0 8px}
 @media(min-width:700px){#route{left:50%;right:auto;width:560px;margin-left:-280px}}
@@ -54,7 +57,13 @@ button svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2;stroke-li
 </style>
 </head>
 <body>
-<div id="stage"></div>
+<div id="diag"></div>
+<script>
+window.__diag=function(m){var d=document.getElementById("diag");d.style.display="block";d.textContent="Tour error: "+m+" | "+navigator.userAgent;};
+window.onerror=function(m,src,l){window.__diag(m+" ("+String(src).split("/").pop()+":"+l+")");};
+setTimeout(function(){if(!window.__tourOK)window.__diag("viewer did not start within 12 s");},12000);
+</script>
+<div id="stage"><img id="first" src="img/jpg/p6663.jpg?v=3" alt="Bottom of the street"></div>
 <div id="top"><b id="name">Street walk</b><span id="sub"></span></div>
 <div id="btns">
   <button id="fs" aria-label="Fullscreen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
@@ -73,13 +82,14 @@ button svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2;stroke-li
   <p>Ring markers on the route strip are look-around panoramas made from the two rotation videos (about 268° and 300°).</p>
   <p>Keys: ↑/W walk forward · ↓/S step back · ←/→ turn · +/− zoom · F fullscreen.</p>
 </div>
-<script src="lib/pannellum.js"></script>
-<script src="fallback.js?v=2"></script>
-<script src="tour.js?v=2"></script>
+<script src="lib/pannellum.js?v=3"></script>
+<script src="fallback.js?v=3"></script>
+<script src="tour.js?v=3"></script>
 <script>
 {
 const stage = document.getElementById('stage'), ring = document.getElementById('ring');
-const img = id => 'img/' + id + '.webp';
+const MOBILE = matchMedia('(pointer: coarse)').matches || /iPhone|iPad|iPod|Android/.test(navigator.userAgent);
+const img = id => (MOBILE ? 'img/jpg/' + id + '.jpg' : 'img/' + id + '.webp') + '?v=3';
 const cache = {};
 function preload(id) { if (!cache[id]) { cache[id] = new Image(); cache[id].src = img(id); } }
 let cur = null, view = null, layer = null, busy = false;
@@ -145,7 +155,7 @@ function enter(id, yaw, hfov, kind) {
     };
     const spin = document.getElementById('load'), err = document.getElementById('err');
     spin.classList.remove('hide'); err.classList.remove('show');
-    const ok = () => { clearTimeout(slow); spin.classList.add('hide'); show(); };
+    const ok = () => { clearTimeout(slow); spin.classList.add('hide'); window.__tourOK = 1; document.getElementById('first').classList.add('hide'); show(); };
     const fail = () => {
       clearTimeout(slow);
       if (!FLAT) { FLAT = true; nx.v.destroy(); nx.el.remove(); layer = old; view = oldV; enter(id, yaw, hfov, kind).then(res); return; }
@@ -239,7 +249,7 @@ setTimeout(hideHint, 4500);
 
 // start at a #hash viewpoint if given
 const start = NODES[location.hash.slice(1)] ? location.hash.slice(1) : ORDER[0];
-FLAT = /[?&]flat\b/.test(location.search);
+FLAT = /[?&]flat\b/.test(location.search) || (MOBILE && !/[?&]gl\b/.test(location.search)) || typeof pannellum === 'undefined';
 (FLAT ? Promise.resolve(false) : webglWorks(img(start))).then(w => { if (!w) FLAT = true; enter(start, dirOf(start, 'f'), 999, 'none'); });
 addEventListener('hashchange', () => { const h = location.hash.slice(1); if (NODES[h]) go(h); });
 requestAnimationFrame(tick);
