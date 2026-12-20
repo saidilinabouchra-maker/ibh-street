@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Street walk virtual tour</title>
+<meta name="claude:search" content="An immersive street-level virtual tour built from real photos and on-site videos of a street beside a tower under construction. Drag to look around, zoom, and walk between real viewpoints with ground arrows, like a street view walkthrough. Dark fullscreen viewer with a route strip at the bottom.">
+<link rel="stylesheet" href="lib/pannellum.css">
+<style>
+:root{color-scheme:dark;--acc:#ffd23f}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#0c0d0f;color:#fff;font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+#stage{position:fixed;inset:0;overflow:hidden;background:#0c0d0f}
+.layer{position:absolute;inset:0;transition:transform .75s cubic-bezier(.3,.1,.2,1),opacity .75s ease;will-change:transform,opacity}
+.layer.pre{opacity:0}
+.pnlm-container{background:#0c0d0f!important}
+.pnlm-load-box,.pnlm-about-msg{display:none!important}
+#top{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 12px) 14px 30px;display:flex;gap:10px;align-items:center;background:linear-gradient(#000a,#0000);pointer-events:none;z-index:5}
+#top b{font-size:17px;font-weight:650}
+#top span{opacity:.75;font-size:13px}
+#btns{position:fixed;right:12px;top:calc(env(safe-area-inset-top) + 64px);display:grid;gap:8px;z-index:6}
+button{font:inherit;color:#fff;background:#111c;border:1px solid #fff3;border-radius:12px;width:44px;height:44px;display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(6px)}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#ring{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 96px);width:220px;height:220px;margin-left:-110px;transform:perspective(500px) rotateX(62deg);pointer-events:none;z-index:4}
+#ring .a{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px;border:0;background:none;pointer-events:auto;backdrop-filter:none}
+#ring .a svg{width:64px;height:64px;fill:#fff;stroke:#0008;stroke-width:1.5;filter:drop-shadow(0 2px 4px #000a);transition:fill .15s}
+#ring .a:hover svg,#ring .a:focus-visible svg{fill:var(--acc)}
+.hs{width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:#fff2;border:2px solid #fffc;box-shadow:0 0 0 6px #ffffff14;cursor:pointer;display:grid;place-items:center;animation:pulse 2s infinite}
+.hs:after{content:"";width:16px;height:16px;border:solid #fff;border-width:4px 4px 0 0;transform:translateY(4px) rotate(-45deg)}
+.hs.back:after{transform:translateY(-4px) rotate(135deg)}
+@keyframes pulse{50%{box-shadow:0 0 0 12px #ffffff08}}
+#route{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);height:56px;z-index:5;background:#0d0f12cc;border:1px solid #fff2;border-radius:14px;backdrop-filter:blur(6px);display:flex;align-items:center;gap:12px;padding:0 14px}
+#track{position:relative;flex:1;height:44px}
+#track:before{content:"";position:absolute;left:0;right:0;top:50%;height:3px;margin-top:-1.5px;background:#fff3;border-radius:2px}
+#track .d{position:absolute;top:50%;width:28px;height:44px;margin:-22px 0 0 -14px;border:0;background:none;border-radius:0;backdrop-filter:none}
+#track .d:before{content:"";width:10px;height:10px;border-radius:50%;background:#fff8}
+#track .d.p:before{width:14px;height:14px;background:none;border:2.5px solid #fff8}
+#track .d.on:before{background:var(--acc);border-color:var(--acc);box-shadow:0 0 0 5px #ffd23f33}
+#count{font-variant-numeric:tabular-nums;font-size:13px;opacity:.85;white-space:nowrap}
+#hint{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);background:#000b;padding:12px 18px;border-radius:12px;font-size:15px;text-align:center;z-index:7;transition:opacity .6s;pointer-events:none;max-width:86vw}
+#hint.hide{opacity:0}
+#info{position:fixed;inset:auto 12px calc(env(safe-area-inset-bottom) + 80px) 12px;max-width:420px;margin-left:auto;background:#0d0f12f0;border:1px solid #fff2;border-radius:14px;padding:14px 16px;z-index:8;font-size:14px;display:none}
+#info.show{display:block}
+#info p{margin:0 0 8px}
+@media(min-width:700px){#route{left:50%;right:auto;width:560px;margin-left:-280px}}
+@media(prefers-reduced-motion:reduce){.layer{transition:opacity .2s}.hs{animation:none}}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="top"><b id="name">Street walk</b><span id="sub"></span></div>
+<div id="btns">
+  <button id="fs" aria-label="Fullscreen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  <button id="zin" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button id="zout" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+  <button id="inf" aria-label="About this tour"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></button>
+</div>
+<div id="ring"></div>
+<div id="route"><div id="track"></div><span id="count"></span></div>
+<div id="hint">Drag to look around · pinch or scroll to zoom<br>Tap the road or an arrow to walk</div>
+<div id="info">
+  <p><b>About this tour</b></p>
+  <p>Every view is an original photo or a frame stitched from the on-site videos. Nothing was generated or filled in: dark edges are simply areas the camera did not capture.</p>
+  <p>Ring markers on the route strip are look-around panoramas made from the two rotation videos (about 268° and 300°).</p>
+  <p>Keys: ↑/W walk forward · ↓/S step back · ←/→ turn · +/− zoom · F fullscreen.</p>
+</div>
+<script src="lib/pannellum.js"></script>
+<script src="tour.js"></script>
+<script>
+{
+const stage = document.getElementById('stage'), ring = document.getElementById('ring');
+const img = id => 'img/' + id + '.webp';
+const cache = {};
+function preload(id) { if (!cache[id]) { cache[id] = new Image(); cache[id].src = img(id); } }
+let cur = null, view = null, layer = null, busy = false;
+
+function hotspots(id) {
+  return links(id).filter(l => NODES[id].pano || l.kind === 'fwd').map(l => ({
+    pitch: NODES[id].hsPitch, yaw: l.yaw, type: 'info', cssClass: 'hs ' + l.kind,
+    createTooltipFunc: (el) => { el.setAttribute('role', 'button'); el.setAttribute('aria-label', l.kind === 'fwd' ? 'Walk forward' : 'Step back'); },
+    clickHandlerFunc: (e) => { e.stopPropagation(); go(l.to, l.kind); }
+  }));
+}
+
+// keep the vertical field of view inside the captured area on any screen shape
+function bounds(n) {
+  const asp = innerWidth / innerHeight, h = 2 * Math.atan(Math.tan(n.vmax * Math.PI / 360) * asp) * 180 / Math.PI;
+  const max = Math.min(n.pano ? 100 : 82, h);
+  return { minHfov: Math.min(25, max), maxHfov: max };
+}
+addEventListener('resize', () => { if (view) { const b = bounds(NODES[cur]); view.setHfovBounds([b.minHfov, b.maxHfov]); } });
+function make(id, yaw, hfov) {
+  const n = NODES[id], el = document.createElement('div');
+  el.className = 'layer pre'; stage.appendChild(el);
+  const lim = bounds(n);
+  const v = pannellum.viewer(el, {
+    type: 'equirectangular', panorama: img(id), autoLoad: true, showControls: false,
+    haov: n.haov, vaov: n.vaov, vOffset: n.vOffset, avoidShowingBackground: true,
+    yaw, pitch: 0, hfov: Math.min(lim.maxHfov, Math.max(lim.minHfov, hfov)), ...lim,
+    minYaw: -n.yawLim, maxYaw: n.yawLim, minPitch: n.pitch[0], maxPitch: n.pitch[1],
+    friction: 0.12, disableKeyboardCtrl: true, backgroundColor: [0.05, 0.05, 0.06],
+    hotSpots: hotspots(id), compass: false
+  });
+  return { el, v };
+}
+
+function setUI(id) {
+  const i = ORDER.indexOf(id);
+  document.getElementById('name').textContent = NODES[id].label;
+  document.getElementById('sub').textContent = NODES[id].pano ? 'Look-around panorama' : 'Photo viewpoint';
+  document.getElementById('count').textContent = (i + 1) + ' / ' + ORDER.length;
+  document.querySelectorAll('#track .d').forEach(d => d.classList.toggle('on', d.dataset.id === id));
+  ring.innerHTML = links(id).map(l => `<button class="a" data-to="${l.to}" data-k="${l.kind}" data-yaw="${l.yaw}" aria-label="${l.kind === 'fwd' ? 'Walk forward' : 'Step back'}"><svg viewBox="0 0 64 64"><path d="M32 6 54 40H40v18H24V40H10z"/></svg></button>`).join('');
+  links(id).forEach(l => preload(l.to));
+}
+
+function enter(id, yaw, hfov, kind) {
+  return new Promise(res => {
+    const nx = make(id, yaw, hfov), old = layer, oldV = view;
+    const from = { fwd: 'scale(.82)', back: 'scale(1.25)', left: 'translateX(-18%)', right: 'translateX(18%)' }[kind] || 'none';
+    const to = { fwd: 'scale(1.45)', back: 'scale(.8)', left: 'translateX(22%)', right: 'translateX(-22%)' }[kind] || 'none';
+    nx.el.style.transition = 'none'; nx.el.style.transform = from;
+    let done = false;
+    const show = () => {
+      if (done) return; done = true;
+      requestAnimationFrame(() => {
+        nx.el.style.transition = ''; nx.el.classList.remove('pre'); nx.el.style.transform = 'none';
+        if (old) { old.style.transform = to; old.style.opacity = 0; }
+        setTimeout(() => { if (old) { oldV.destroy(); old.remove(); } res(); }, 800);
+      });
+    };
+    nx.v.on('load', show); setTimeout(show, 6000);
+    layer = nx.el; view = nx.v; cur = id; setUI(id);
+    if (location.hash.slice(1) !== id) history.replaceState(null, '', '#' + id);
+  });
+}
+
+function turn(v, yaw, pitch, hfov, ms) {
+  return new Promise(r => { v.lookAt(pitch, yaw, hfov, ms); setTimeout(r, ms + 20); });
+}
+const wrap = a => ((a + 540) % 360) - 180;
+
+async function go(to, kind) {
+  if (busy || !to || to === cur) return;
+  busy = true; hideHint();
+  const fromI = ORDER.indexOf(cur), toI = ORDER.indexOf(to);
+  if (!kind) kind = Math.abs(toI - fromI) === 1 ? (toI > fromI ? 'fwd' : 'back') : (toI > fromI ? 'right' : 'left');
+  const n = NODES[cur], fy = dirOf(cur, 'f');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // orient: walk forward = face travel direction; step back = face uphill and retreat
+  const target = kind === 'fwd' ? fy : kind === 'back' ? fy : null;
+  if (target !== null && !reduce) {
+    const d = Math.abs(wrap(view.getYaw() - target));
+    if (d > 3) await turn(view, target, n.pano ? -4 : 0, view.getHfov(), Math.min(900, 200 + d * 5));
+    if (kind === 'fwd') await turn(view, target, n.pano ? -4 : 0, Math.max(view.getHfov() * 0.8, 35), 260);
+  }
+  await enter(to, dirOf(to, 'f'), 999, reduce ? 'none' : kind);
+  busy = false;
+}
+
+// ground arrows follow the view direction
+function tick() {
+  if (view) {
+    const y = view.getYaw();
+    ring.querySelectorAll('.a').forEach(b => {
+      const a = wrap(+b.dataset.yaw - y), r = 78, rad = a * Math.PI / 180;
+      b.style.transform = `translate(${Math.sin(rad) * r}px,${-Math.cos(rad) * r}px) rotate(${a}deg)`;
+    });
+  }
+  requestAnimationFrame(tick);
+}
+
+ring.addEventListener('click', e => { const b = e.target.closest('.a'); if (b) go(b.dataset.to, b.dataset.k); });
+
+// tap on the road = walk in that direction
+let down = null;
+stage.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: Date.now() }; });
+stage.addEventListener('pointerup', e => {
+  if (!down || !view || busy) return;
+  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y), dt = Date.now() - down.t; down = null;
+  if (moved > 8 || dt > 400 || e.target.closest('.hs')) return;
+  const c = view.mouseEventToCoords(e); if (!c || c[0] > -4) return;
+  let best = null, bd = 50;
+  links(cur).forEach(l => { const d = Math.abs(wrap(c[1] - l.yaw)); if (d < bd) { bd = d; best = l; } });
+  if (best) go(best.to, best.kind);
+});
+
+// route strip
+document.getElementById('track').innerHTML = ORDER.map(id => `<button class="d${NODES[id].pano ? ' p' : ''}" data-id="${id}" style="left:${NODES[id].x}%" aria-label="${NODES[id].label}"></button>`).join('');
+document.getElementById('track').addEventListener('click', e => { const d = e.target.closest('.d'); if (d) go(d.dataset.id); });
+
+// controls
+const zoom = k => view && view.setHfov(view.getHfov() * k, 250);
+document.getElementById('zin').onclick = () => zoom(0.8);
+document.getElementById('zout').onclick = () => zoom(1.25);
+const fs = () => { try { document.fullscreenElement ? document.exitFullscreen() : (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen).call(document.documentElement); } catch (e) {} };
+document.getElementById('fs').onclick = fs;
+document.getElementById('inf').onclick = () => document.getElementById('info').classList.toggle('show');
+addEventListener('keydown', e => {
+  if (!view) return;
+  const k = e.key, f = links(cur).find(l => l.kind === 'fwd'), b = links(cur).find(l => l.kind === 'back');
+  if (k === 'ArrowUp' || k === 'w') f && go(f.to, 'fwd');
+  else if (k === 'ArrowDown' || k === 's') b && go(b.to, 'back');
+  else if (k === 'ArrowLeft') view.setYaw(view.getYaw() - 15, 200);
+  else if (k === 'ArrowRight') view.setYaw(view.getYaw() + 15, 200);
+  else if (k === '+' || k === '=') zoom(0.8);
+  else if (k === '-') zoom(1.25);
+  else if (k === 'f') fs();
+  else return;
+  e.preventDefault();
+});
+const hint = document.getElementById('hint');
+function hideHint() { hint.classList.add('hide'); }
+setTimeout(hideHint, 4500);
+
+// start at a #hash viewpoint if given
+const start = NODES[location.hash.slice(1)] ? location.hash.slice(1) : ORDER[0];
+enter(start, dirOf(start, 'f'), 999, 'none');
+addEventListener('hashchange', () => { const h = location.hash.slice(1); if (NODES[h]) go(h); });
+requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>
