@@ -11,7 +11,7 @@
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:#0c0d0f;color:#fff;font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
 #stage{position:fixed;inset:0;overflow:hidden;background:#0c0d0f}
-.layer{position:absolute;inset:0;transition:transform .75s cubic-bezier(.3,.1,.2,1),opacity .75s ease;will-change:transform,opacity}
+.layer{position:absolute;inset:0;transition:transform .75s cubic-bezier(.3,.1,.2,1),opacity .75s ease}
 .layer.pre{opacity:0}
 .pnlm-container{background:#0c0d0f!important}
 .pnlm-load-box,.pnlm-about-msg{display:none!important}
@@ -38,6 +38,12 @@ button svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2;stroke-li
 #track .d.p:before{width:14px;height:14px;background:none;border:2.5px solid #fff8}
 #track .d.on:before{background:var(--acc);border-color:var(--acc);box-shadow:0 0 0 5px #ffd23f33}
 #count{font-variant-numeric:tabular-nums;font-size:13px;opacity:.85;white-space:nowrap}
+#load{position:fixed;left:50%;top:50%;width:44px;height:44px;margin:-22px;border:3px solid #fff3;border-top-color:var(--acc);border-radius:50%;animation:spin .8s linear infinite;z-index:6;pointer-events:none;transition:opacity .3s}
+#load.hide{opacity:0;animation:none}
+@keyframes spin{to{transform:rotate(1turn)}}
+#err{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#0d0f12f0;border:1px solid #fff3;border-radius:14px;padding:16px 18px;z-index:9;text-align:center;display:none;max-width:86vw}
+#err.show{display:block}
+#err button{width:auto;padding:0 18px;margin:12px auto 0;background:var(--acc);color:#111;border:0;font-weight:600}
 #hint{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);background:#000b;padding:12px 18px;border-radius:12px;font-size:15px;text-align:center;z-index:7;transition:opacity .6s;pointer-events:none;max-width:86vw}
 #hint.hide{opacity:0}
 #info{position:fixed;inset:auto 12px calc(env(safe-area-inset-bottom) + 80px) 12px;max-width:420px;margin-left:auto;background:#0d0f12f0;border:1px solid #fff2;border-radius:14px;padding:14px 16px;z-index:8;font-size:14px;display:none}
@@ -58,6 +64,8 @@ button svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2;stroke-li
 </div>
 <div id="ring"></div>
 <div id="route"><div id="track"></div><span id="count"></span></div>
+<div id="load" aria-label="Loading"></div>
+<div id="err" role="alert"><div id="errt">This view could not be loaded.</div><button id="retry">Retry</button></div>
 <div id="hint">Drag to look around · pinch or scroll to zoom<br>Tap the road or an arrow to walk</div>
 <div id="info">
   <p><b>About this tour</b></p>
@@ -66,7 +74,8 @@ button svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2;stroke-li
   <p>Keys: ↑/W walk forward · ↓/S step back · ←/→ turn · +/− zoom · F fullscreen.</p>
 </div>
 <script src="lib/pannellum.js"></script>
-<script src="tour.js"></script>
+<script src="fallback.js?v=2"></script>
+<script src="tour.js?v=2"></script>
 <script>
 {
 const stage = document.getElementById('stage'), ring = document.getElementById('ring');
@@ -74,6 +83,7 @@ const img = id => 'img/' + id + '.webp';
 const cache = {};
 function preload(id) { if (!cache[id]) { cache[id] = new Image(); cache[id].src = img(id); } }
 let cur = null, view = null, layer = null, busy = false;
+let FLAT = false;
 
 function hotspots(id) {
   return links(id).filter(l => NODES[id].pano || l.kind === 'fwd').map(l => ({
@@ -94,14 +104,17 @@ function make(id, yaw, hfov) {
   const n = NODES[id], el = document.createElement('div');
   el.className = 'layer pre'; stage.appendChild(el);
   const lim = bounds(n);
-  const v = pannellum.viewer(el, {
+  const cfg = {
     type: 'equirectangular', panorama: img(id), autoLoad: true, showControls: false,
     haov: n.haov, vaov: n.vaov, vOffset: n.vOffset, avoidShowingBackground: true,
     yaw, pitch: 0, hfov: Math.min(lim.maxHfov, Math.max(lim.minHfov, hfov)), ...lim,
     minYaw: -n.yawLim, maxYaw: n.yawLim, minPitch: n.pitch[0], maxPitch: n.pitch[1],
     friction: 0.12, disableKeyboardCtrl: true, backgroundColor: [0.05, 0.05, 0.06],
     hotSpots: hotspots(id), compass: false
-  });
+  };
+  let v;
+  if (!FLAT) { try { v = pannellum.viewer(el, cfg); } catch (e) { FLAT = true; el.innerHTML = ''; } }
+  if (FLAT) v = FlatViewer(el, cfg);
   return { el, v };
 }
 
@@ -130,7 +143,17 @@ function enter(id, yaw, hfov, kind) {
         setTimeout(() => { if (old) { oldV.destroy(); old.remove(); } res(); }, 800);
       });
     };
-    nx.v.on('load', show); setTimeout(show, 6000);
+    const spin = document.getElementById('load'), err = document.getElementById('err');
+    spin.classList.remove('hide'); err.classList.remove('show');
+    const ok = () => { clearTimeout(slow); spin.classList.add('hide'); show(); };
+    const fail = () => {
+      clearTimeout(slow);
+      if (!FLAT) { FLAT = true; nx.v.destroy(); nx.el.remove(); layer = old; view = oldV; enter(id, yaw, hfov, kind).then(res); return; }
+      spin.classList.add('hide'); err.classList.add('show');
+      document.getElementById('retry').onclick = () => { err.classList.remove('show'); nx.v.destroy(); nx.el.remove(); layer = old; view = oldV; enter(id, yaw, hfov, kind).then(res); };
+    };
+    const slow = setTimeout(fail, 9000);
+    nx.v.on('load', ok); nx.v.on('error', fail);
     layer = nx.el; view = nx.v; cur = id; setUI(id);
     if (location.hash.slice(1) !== id) history.replaceState(null, '', '#' + id);
   });
@@ -216,7 +239,8 @@ setTimeout(hideHint, 4500);
 
 // start at a #hash viewpoint if given
 const start = NODES[location.hash.slice(1)] ? location.hash.slice(1) : ORDER[0];
-enter(start, dirOf(start, 'f'), 999, 'none');
+FLAT = /[?&]flat\b/.test(location.search);
+(FLAT ? Promise.resolve(false) : webglWorks(img(start))).then(w => { if (!w) FLAT = true; enter(start, dirOf(start, 'f'), 999, 'none'); });
 addEventListener('hashchange', () => { const h = location.hash.slice(1); if (NODES[h]) go(h); });
 requestAnimationFrame(tick);
 }
